@@ -1,0 +1,7 @@
+[wokwi]
+version = 1
+firmware = "../firmware/fyp_simulationprogram/build/esp32.esp32.esp32/fyp_simulationprogram.ino.bin"
+elf = "../firmware/fyp_simulationprogram/build/esp32.esp32.esp32/fyp_simulationprogram.ino.elf"
+[[net.forward]]
+from = "localhost:8180"
+to = "target:80"
