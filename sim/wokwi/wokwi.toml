@@ -1,0 +1,9 @@
+[wokwi]
+version = 1
+firmware = "bms_sim/build/esp32.esp32.esp32/bms_sim.ino.bin"
+elf = "bms_sim/build/esp32.esp32.esp32/bms_sim.ino.elf"
+
+# Dashboard: open http://localhost:8180/ while the simulation runs
+[[net.forward]]
+from = "localhost:8180"
+to = "target:80"
