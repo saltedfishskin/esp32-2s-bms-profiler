@@ -37,7 +37,7 @@
       "id": "pot_vpack",
       "top": -231.7,
       "left": -182.6,
-      "attrs": { "label": "Vpack (VP)", "value": "753" }
+      "attrs": { "label": "Vpack (VP)", "value": "658" }
     },
     {
       "type": "wokwi-led",

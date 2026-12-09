@@ -29,8 +29,8 @@
 #define BUZZER_OFF_LEVEL  HIGH
 
 // converting ADC readings to real-world values using the gain values below
-const float VPACK_DIV_GAIN   = 47.0f / 147.0f;  // 100k/47k voltage divider
-const float VMID_DIV_GAIN    = 47.0f / 147.0f;
+const float VPACK_DIV_GAIN   = 38.73f / 138.73f; // 100k on top, 47k parallel 220k (38.73k) at the bottom
+const float VMID_DIV_GAIN    = 47.0f / 147.0f;   // 100k/47k voltage divider
 const float ISENSE_DIV_GAIN  = 20.0f / 30.0f;   // 10k/20k divider
 const float ACS_ZERO_V       = 2.500f;          // acs712 runs at 5v. when current is at 0A, it outputs 2.5V (from data sheet)
 const float ACS_SENS_V_PER_A = 0.185f;          // increase by 185 mV per amp of current (from data sheet)

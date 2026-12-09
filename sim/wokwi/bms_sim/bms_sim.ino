@@ -161,6 +161,37 @@ const char* onOff(bool on) {
   return "OFF";
 }
 
+// Serial monitor lines are never longer than this, so they fit most terminals
+const unsigned int SERIAL_WIDTH = 48;
+
+String wrapText(String label, String text) {
+  String indent = "";
+  while (indent.length() < label.length()) indent += " ";
+
+  String result = "";
+  String line = label;
+  bool lineHasWords = false;
+  unsigned int start = 0;
+  while (start < text.length()) {
+    int end = text.indexOf(' ', start);   // a word ends at the next space
+    if (end < 0) end = text.length();     // or at the end of the text
+    String word = text.substring(start, end);
+    start = end + 1;
+    if (word.length() == 0) continue;     // two spaces in a row
+
+    if (lineHasWords && line.length() + 1 + word.length() > SERIAL_WIDTH) {
+      result += line + "\r\n";            // line is full, start the next one
+      line = indent;
+      lineHasWords = false;
+    }
+    if (lineHasWords) line += " ";
+    line += word;
+    lineHasWords = true;
+  }
+  result += line + "\r\n";
+  return result;
+}
+
 // Reads a pin several times and returns the average in mV.
 // In Wokwi, 0 to 4095 maps straight onto 0 to 3.3 V.
 float readMillivolts(int pin, int samples) {
@@ -244,13 +275,13 @@ void tripFault(int f) {
   if (faultOn[f]) return;
   faultOn[f] = true;
   faultCount[f] = 0;
-  Serial.printf("[FAULT] %s tripped\n", FAULTS[f].name);
+  Serial.printf("[FAULT] %s tripped\r\n", FAULTS[f].name);
 }
 
 void clearFault(int f) {
   faultOn[f] = false;
   faultCount[f] = 0;
-  Serial.printf("[FAULT] %s cleared\n", FAULTS[f].name);
+  Serial.printf("[FAULT] %s cleared\r\n", FAULTS[f].name);
 }
 
 bool anyFault() {
@@ -405,7 +436,8 @@ void checkChargeFull(Reading r) {
     if (fullSince == 0) fullSince = millis();
     if (millis() - fullSince >= CHG_TERM_HOLD_MS) {
       chargeFull = true;
-      Serial.printf("[CHG] charge complete: max cell %.3f V, current %.3f A\n", highest, r.current);
+      Serial.println("[CHG] charge complete");
+      Serial.printf("      max cell %.3f V, current %.3f A\r\n", highest, r.current);
     }
   } else {
     fullSince = 0;
@@ -413,7 +445,7 @@ void checkChargeFull(Reading r) {
 
   if (chargeFull && highest < RECHARGE_V) {
     chargeFull = false;
-    Serial.println("[CHG] cells dropped below the recharge level, charging again");
+    Serial.print(wrapText("[CHG] ", "cells dropped below the recharge level, charging again"));
   }
 }
 
@@ -440,7 +472,7 @@ void updateBalancing(Reading r) {
       else balanceCell = 2;
       bleeding = true;
       balanceStepStart = now;
-      Serial.printf("[BAL] start bleeding cell %d (dV = %+.3f V)\n", balanceCell, gap);
+      Serial.printf("[BAL] start bleeding cell %d (dV = %+.3f V)\r\n", balanceCell, gap);
     }
   } else if (bleeding) {
     // Bleeding: pause when the time is up
@@ -456,7 +488,7 @@ void updateBalancing(Reading r) {
       bleeding = true;
       balanceStepStart = now;
     } else {
-      Serial.printf("[BAL] balanced (dV = %+.3f V)\n", gap);
+      Serial.printf("[BAL] balanced (dV = %+.3f V)\r\n", gap);
       stopBalancing();
     }
   }
@@ -499,7 +531,7 @@ void startPulseTest() {
     loadOnTime = now + PULSE_REST_MS;   // when the load should go on
     updateSwitches();
   }
-  Serial.println("[PULSE] " + pulseMessage);
+  Serial.print(wrapText("[PULSE] ", pulseMessage));
 }
 
 void stopPulseTest(String why) {
@@ -508,7 +540,7 @@ void stopPulseTest(String why) {
   pulseEndTime = millis();
   updateSwitches();
   pulseMessage = "stopped: " + why;
-  Serial.println("[PULSE] " + pulseMessage);
+  Serial.print(wrapText("[PULSE] ", pulseMessage));
 }
 
 // Saves the cell voltages for the chart, from 0.5 s before the load goes on
@@ -544,9 +576,10 @@ void saveResult() {
   pulseMessage = "done";
   pulseCount++;
   resultTime = pulseEndTime;
-  Serial.printf("[PULSE] done at %.3f A | 100 ms: R1 %.1f, R2 %.1f, pack %.1f mOhm | 1 s: R1 %.1f, R2 %.1f, pack %.1f mOhm\n",
-                pulseResult.loadCurrent, pulseResult.cell1_100ms, pulseResult.cell2_100ms, pulseResult.pack_100ms,
-                pulseResult.cell1_1s, pulseResult.cell2_1s, pulseResult.pack_1s);
+  Serial.printf("[PULSE] done, load current %.3f A\r\n", pulseResult.loadCurrent);
+  Serial.printf("        Cell 1: 100 ms %.1f, 1 s %.1f mOhm\r\n", pulseResult.cell1_100ms, pulseResult.cell1_1s);
+  Serial.printf("        Cell 2: 100 ms %.1f, 1 s %.1f mOhm\r\n", pulseResult.cell2_100ms, pulseResult.cell2_1s);
+  Serial.printf("        Pack:   100 ms %.1f, 1 s %.1f mOhm\r\n", pulseResult.pack_100ms, pulseResult.pack_1s);
 }
 
 // Moves the test through its steps. Runs on every loop().
@@ -618,23 +651,26 @@ String statusText() {
 String cellLine(int cell, float volts, float temp, float rint) {
   char tempText[12];
   char rintText[16];
-  char line[120];
+  char label[16];
+  char values[64];
   formatOrDash(tempText, sizeof(tempText), "%.1f C", temp);
   formatOrDash(rintText, sizeof(rintText), "%.0f mOhm", rint);
-  snprintf(line, sizeof(line), "Cell %d: %.3f V | %s | Ri %s\n", cell, volts, tempText, rintText);
-  return line;
+  snprintf(label, sizeof(label), "Cell %d:    ", cell);
+  snprintf(values, sizeof(values), "%.3f V | %s | Ri %s", volts, tempText, rintText);
+  return wrapText(label, values);
 }
 
+// Labels are padded to the same width so the values line up
 void printSummary() {
   Reading r = smooth;
-  char line[120];
+  char values[64];
   String out;
 
-  snprintf(line, sizeof(line), "Status: %s | Wi-Fi: %s\n", statusText().c_str(), ipText().c_str());
-  out += line;
-  snprintf(line, sizeof(line), "Pack %.2f V | Current %+.2f A | C1-C2 %+.0f mV\n",
-           r.pack, r.current, (r.cell1 - r.cell2) * 1000);
-  out += line;
+  out += wrapText("Status:    ", statusText());
+  out += wrapText("Wi-Fi:     ", ipText());
+
+  snprintf(values, sizeof(values), "%.2f V, current %+.2f A", r.pack, r.current);
+  out += wrapText("Pack:      ", values);
 
   float rint1 = NAN;
   float rint2 = NAN;
@@ -645,37 +681,32 @@ void printSummary() {
   out += cellLine(1, r.cell1, r.temp1, rint1);
   out += cellLine(2, r.cell2, r.temp2, rint2);
 
-  snprintf(line, sizeof(line), "Switches: CHG %s | DIS %s | TEST %s | BAL1 %s | BAL2 %s\n",
-           onOff(switchOn[CHG]), onOff(switchOn[DIS]), onOff(switchOn[TEST]),
-           onOff(switchOn[BAL1]), onOff(switchOn[BAL2]));
-  out += line;
+  snprintf(values, sizeof(values), "%+.0f mV", (r.cell1 - r.cell2) * 1000);
+  out += wrapText("C1-C2:     ", values);
 
-  out += "Faults:";
-  if (!anyFault()) out += " none";
+  // Two lines, so an ON/OFF never gets split from its switch name
+  snprintf(values, sizeof(values), "CHG %s | DIS %s | TEST %s",
+           onOff(switchOn[CHG]), onOff(switchOn[DIS]), onOff(switchOn[TEST]));
+  out += wrapText("Switches:  ", values);
+  snprintf(values, sizeof(values), "BAL1 %s | BAL2 %s", onOff(switchOn[BAL1]), onOff(switchOn[BAL2]));
+  out += wrapText("           ", values);
+
+  String faultList = "";
   for (int f = 0; f < FAULT_COUNT; f++) {
-    if (faultOn[f]) {
-      out += " ";
-      out += FAULTS[f].name;
-    }
+    if (faultOn[f]) faultList += String(FAULTS[f].name) + " ";
   }
-  out += "\n";
+  if (faultList == "") faultList = "none";
+  out += wrapText("Faults:    ", faultList);
 
-  out += "Pulse test: ";
-  out += PULSE_NAME[pulseStep];
-  out += " (";
-  out += pulseMessage;
-  out += ")\n";
+  out += wrapText("Pulse:     ", String(PULSE_NAME[pulseStep]) + " (" + pulseMessage + ")");
 
-  if (!chargeButton || !dischargeButton) {
-    out += "Switched off from the dashboard:";
-    if (!chargeButton) out += " charging";
-    if (!dischargeButton) out += " discharging";
-    out += "\n";
-  }
+  if (!chargeButton && !dischargeButton) out += wrapText("Dashboard: ", "charging and discharging switched off");
+  else if (!chargeButton) out += wrapText("Dashboard: ", "charging switched off");
+  else if (!dischargeButton) out += wrapText("Dashboard: ", "discharging switched off");
 
   if (out == lastSummary) return;   // nothing changed
   lastSummary = out;
-  Serial.println("------------------------------------------------------------");
+  Serial.println("------------------------------------------------");
   Serial.print(out);
 }
 
@@ -931,8 +962,8 @@ void handlePath() {
 
   const char* onText = "off";
   if (on) onText = "on";
-  if (path == "CHG") Serial.printf("[PATH] charging switched %s from the dashboard\n", onText);
-  else Serial.printf("[PATH] discharging switched %s from the dashboard\n", onText);
+  if (path == "CHG") Serial.printf("[PATH] dashboard switched charging %s\r\n", onText);
+  else Serial.printf("[PATH] dashboard switched discharging %s\r\n", onText);
   server.send(200, "text/plain", "ok");
 }
 
@@ -952,8 +983,8 @@ void checkWifi() {
     serverStarted = true;
   }
   if (connected && !wifiWasConnected) {
-    Serial.printf("[WIFI] connected, IP %s (open http://localhost:8180 on your PC)\n",
-                  WiFi.localIP().toString().c_str());
+    Serial.printf("[WIFI] connected, IP %s\r\n", WiFi.localIP().toString().c_str());
+    Serial.println("       open http://localhost:8180 on your PC");
   }
   if (!connected && wifiWasConnected) {
     Serial.println("[WIFI] disconnected (protection keeps running)");
@@ -1138,7 +1169,8 @@ void setup() {
 
   Serial.begin(115200);
   delay(50);
-  Serial.printf("\n=== 2S BMS Profiler, Wokwi simulation, fw %s ===\n", FW_VERSION);
+  Serial.print("\r\n=== 2S BMS Profiler, Wokwi simulation ===\r\n");
+  Serial.printf("Firmware %s\r\n", FW_VERSION);
 
   analogReadResolution(12);   // readings from 0 to 4095
 
